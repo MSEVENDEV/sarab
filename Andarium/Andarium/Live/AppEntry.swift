@@ -523,7 +523,23 @@ struct AppEntry {
             // Repair needs the system this copy carries; without it the alert above says what to do.
             model.incompleteStorage = IncompleteStorage(refusal: .unreadableSettings, guest: Guest.fresh(on: host))
         }
+        model.openingAndroid = goesStraightToAndroid(model)
         return model
+    }
+
+    /// Whether this launch starts Android by itself (`DirectStartPreference`):
+    /// the person's own launch, with nothing on Home that waits for an answer.
+    /// Whatever it is, Home says it when the launch stops there.
+    @MainActor
+    private func goesStraightToAndroid(_ model: AppModel) -> Bool {
+        guard announcesWhatsNew else { return false }
+        let preference = DirectStartPreference(defaults: defaults)
+        // Read first, so that what one launch left is not found by a later one.
+        guard !preference.consumeUnfinished(), preference.isOn else { return false }
+        guard !model.carriesNoSystem, model.host.runsGuestGraphics, !model.lowSpace else { return false }
+        guard model.alert == nil, model.incompleteStorage == nil else { return false }
+        guard let guest = model.guest else { return model.canCreate }
+        return guest.root.attention == nil && model.plan.startsDirectly
     }
 
     /// The text of the alert at launch for a copy with no system it can use.
@@ -632,10 +648,49 @@ struct AppEntry {
         return model
     }
 
+    /// Starts Android for a launch that goes straight to it, making the guest
+    /// first where there is none. Home shows if it does not start.
+    @MainActor
+    private func startDirectly(_ model: AppModel) async {
+        defer { model.openingAndroid = false }
+        if model.guest == nil {
+            model.create(Self.launchGuest(overrides, on: model))
+            guard await Self.idle(model), model.guest != nil else { return }
+        }
+        // A request to open an Android app may have started it meanwhile.
+        guard model.phase == .home, !model.jitCoordinator.startWaitsForStikDebug else { return }
+        let preference = DirectStartPreference(defaults: defaults)
+        preference.began()
+        await model.startAfterSceneReading(.normal)
+        guard case .booting = model.phase else {
+            preference.finished()
+            return
+        }
+        // The boot outlives the scene whose task this is.
+        Task { @MainActor [weak model] in
+            while let phase = model?.phase {
+                switch phase {
+                case .booting:
+                    try? await Task.sleep(for: .milliseconds(500))
+                case .running, .home:
+                    preference.finished()
+                    return
+                case .failed:
+                    return
+                }
+            }
+        }
+    }
+
     /// An automation launch creates the guest if there is none, erases it
-    /// when asked, and starts it; a normal launch stops at Home.
+    /// when asked, and starts it; a person's launch goes straight to Android
+    /// (`startDirectly`) or stops at Home.
     @MainActor
     func applyDeferred(to model: AppModel) async {
+        if model.openingAndroid {
+            await startDirectly(model)
+            return
+        }
         let launch = overrides
         guard launch.start != nil || launch.erase else { return }
         if model.guest == nil {

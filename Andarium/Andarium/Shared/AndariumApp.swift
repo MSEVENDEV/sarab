@@ -178,7 +178,11 @@ struct RootView: View {
             Group {
                 switch model.phase {
                 case .home:
-                    HomeView(hints: entry.hints)
+                    if model.openingAndroid {
+                        LaunchCover()
+                    } else {
+                        HomeView(hints: entry.hints)
+                    }
                 case .booting(let kind):
                     BootView(kind: kind)
                         .id(kind)

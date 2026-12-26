@@ -1046,6 +1046,10 @@ final class AppModel {
     /// that connects to this model again does not repeat it.
     var launchApplied = false
 
+    /// This launch goes straight to Android and has not started it yet: the
+    /// launch cover shows in place of Home.
+    var openingAndroid = false
+
     /// The runtime and storage behind the screens; nil plays mock data.
     var driver: (any RuntimeDriver)? {
         didSet { reportNetworkDenial() }

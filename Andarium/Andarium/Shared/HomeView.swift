@@ -302,6 +302,7 @@ struct HomeView: View {
     /// Capabilities, Root and Backup: what the guest may use.
     @ViewBuilder
     private var guestSections: some View {
+        DirectStartSection()
         CapabilitiesSection()
         SecuritySection()
         BackupSection()

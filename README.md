@@ -1,3 +1,10 @@
+Sarab (سراب)
+===
+
+Android on iPhone: open the app and you are in Android.
+
+Sarab is a modified version of [Kernarium and Andarium](https://github.com/imxieyi/Kernarium) by imxieyi, who does not make or support it. Changed since December 2026: the app has its own name and identity, it goes straight to Android when it opens, and [a workflow](/.github/workflows/ipa.yml) builds the IPA. It is free software under the same licence, GPL-2.0-or-later. Everything below is the original project's description.
+
 Kernarium
 ===
 
