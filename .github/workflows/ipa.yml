@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Builds Sarab for iPhone and iPad on GitHub's Mac, with the Android system
+# inside, and keeps the IPA as an artifact of the run. No signing identity is
+# used: the tool that installs the IPA signs it with the person's own account.
+#
+# The kernel, Android and its ahead-of-time code are the accepted prebuilt ones
+# of the upstream release, checked by SHA-256 here and against the tracked
+# accepted-*.env descriptors by the scripts below.
+#
+# Adapted from the workflow of https://github.com/vytska69/androidas
+# (GPL-2.0-or-later).
+name: IPA
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  UPSTREAM: https://github.com/imxieyi/Kernarium/releases/download/andarium-1.4
+  KERNEL: android-6.18-arm64-4k-20261223-kcrc3-android-arm64
+  KERNEL_SHA256: 83081b118896735d94521fcd9c3237f44669f82da021d7c3137fd4c2e6dfd76a
+  SYSTEM: lineage24-mainline6.18-4k-20261224-los24-r44
+  SYSTEM_SHA256: a257459c84193f7665f8bdc6c71c4d87b4d2f3ba4c509ab223b0c03d62e8fb97
+  AOT_SHA256: 3068d6843a42ffdd7382a392e45bbe4c590b73b1806be6fddbbb6763b1e0d470
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    env:
+      # The application uses the SDK of iOS 27.2, which is not the machine's default.
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # bison and flex stay Apple's: build-apple-gpu.sh adapts Mesa to them.
+      - name: Tools
+        run: |
+          sw_vers; xcodebuild -version; df -h / | tail -1; sysctl -n hw.ncpu hw.memsize
+          brew list --formula > "$RUNNER_TEMP/have"
+          for f in autoconf automake libtool pkgconf ninja rsync; do
+            grep -qx "$f" "$RUNNER_TEMP/have" || brew install --quiet "$f"
+          done
+          python3 -m venv .build/gpu-tools-venv
+          .build/gpu-tools-venv/bin/pip install --quiet meson mako packaging pyyaml
+          echo "$PWD/.build/gpu-tools-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Test the direct start
+        run: |
+          cd Andarium/AndariumCore
+          swift test --filter DirectStartTests
+
+      # The libraries take long to build and change only with their recipes.
+      - name: Restore the network libraries
+        id: network
+        uses: actions/cache/restore@v4
+        with:
+          path: .build/dependencies/ios-device-arm64/network
+          key: network-1-${{ hashFiles('dependencies/**') }}
+      - name: Build the network libraries
+        if: steps.network.outputs.cache-hit != 'true'
+        run: |
+          dependencies/prepare.sh --product ios-network
+          dependencies/build-ios-network.sh --platform ios --jobs "$(sysctl -n hw.ncpu)"
+      - name: Save the network libraries
+        if: steps.network.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .build/dependencies/ios-device-arm64/network
+          key: network-1-${{ hashFiles('dependencies/**') }}
+
+      - name: Restore the graphics libraries
+        id: gpu
+        uses: actions/cache/restore@v4
+        with:
+          path: .build/dependencies/apple-gpu-vulkan-experiment/ios-device-arm64
+          key: gpu-1-${{ hashFiles('dependencies/**') }}
+      - name: Build the graphics libraries
+        if: steps.gpu.outputs.cache-hit != 'true'
+        run: |
+          dependencies/prepare.sh --product apple-gpu-vulkan-experiment
+          dependencies/build-apple-gpu.sh --platform ios --jobs "$(sysctl -n hw.ncpu)"
+      - name: Save the graphics libraries
+        if: steps.gpu.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .build/dependencies/apple-gpu-vulkan-experiment/ios-device-arm64
+          key: gpu-1-${{ hashFiles('dependencies/**') }}
+
+      - name: Prebuilt kernel and Android
+        run: |
+          mkdir -p .build/kernel/artifacts "$RUNNER_TEMP/system" "$RUNNER_TEMP/aot"
+          fetch() {
+            curl -fsSL --retry 5 -o "$RUNNER_TEMP/$1" "$UPSTREAM/$1"
+            echo "$2  $RUNNER_TEMP/$1" | shasum -a 256 -c -
+          }
+          fetch "$KERNEL.tar.gz" "$KERNEL_SHA256"
+          fetch "$SYSTEM.tar.gz" "$SYSTEM_SHA256"
+          fetch "$SYSTEM-aot.tar.gz" "$AOT_SHA256"
+          tar -xzf "$RUNNER_TEMP/$KERNEL.tar.gz" -C .build/kernel/artifacts
+          tar -xzf "$RUNNER_TEMP/$SYSTEM.tar.gz" -C "$RUNNER_TEMP/system"
+          tar -xzf "$RUNNER_TEMP/$SYSTEM-aot.tar.gz" -C "$RUNNER_TEMP/aot"
+          rm "$RUNNER_TEMP"/*.tar.gz
+          ls .build/kernel/artifacts "$RUNNER_TEMP/system" "$RUNNER_TEMP/aot"
+          # Each archive holds one directory.
+          python3 -B android/lineage-24/tools/install-release.py \
+            --source "$(echo "$RUNNER_TEMP"/system/*)" --aot-artifact "$(echo "$RUNNER_TEMP"/aot/*)"
+          rm -rf "$RUNNER_TEMP/system" "$RUNNER_TEMP/aot"
+          Andarium/scripts/stage-system-image.py
+          du -sh .build/andarium-system; df -h / | tail -1
+
+      - name: Runtime
+        run: |
+          cmake --preset kernarium-ios-device-android
+          cmake --build --preset kernarium-ios-device-android
+          Kernarium/scripts/package-ios-frameworks.sh --runtimes android
+
+      - name: Application
+        run: |
+          set -o pipefail
+          xcodebuild -IDEBuildingContinueBuildingAfterErrors=YES -project Andarium/Andarium.xcodeproj -scheme Andarium \
+            -configuration Release -destination 'generic/platform=iOS' -derivedDataPath .build/derived \
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build \
+            | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|warning: .*entitle|BUILD|^\*\*" || {
+              tail -80 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+
+      # The ad-hoc signature carries the entitlements the application asks for,
+      # which the installing tool reads when it signs again.
+      - name: Package
+        run: |
+          app=.build/derived/Build/Products/Release-iphoneos/Andarium.app
+          test -f "$app/andarium-system/guest/system.img"
+          mkdir -p out/Payload
+          mv "$app" out/Payload/
+          app=out/Payload/Andarium.app
+          find "$app/Frameworks" -maxdepth 1 -name '*.framework' -exec codesign -f -s - {} \;
+          codesign -f -s - --entitlements Andarium/Config/Andarium.entitlements "$app"
+          codesign --verify --deep --strict "$app"
+          codesign -d --entitlements - "$app"
+          plutil -p "$app/Info.plist" | grep -E "CFBundle(Identifier|DisplayName|Version|ShortVersionString)|MinimumOSVersion"
+          ls "$app/Frameworks"; du -sh "$app"
+          (cd out && zip -qry Sarab.ipa Payload && rm -rf Payload && ls -l && shasum -a 256 Sarab.ipa)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sarab-${{ github.run_number }}
+          path: out/Sarab.ipa
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
