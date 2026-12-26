@@ -20,7 +20,7 @@ struct LaunchCover: View {
                 .font(.system(size: 76, weight: .bold, design: .rounded))
                 .foregroundStyle(
                     LinearGradient(
-                        colors: [Color(red: 0.94, green: 1, blue: 0.98), Color(red: 0.18, green: 0.65, blue: 0.64)],
+                        colors: [Color(red: 1, green: 0.89, blue: 0.64), Color(red: 1, green: 0.48, blue: 0.35)],
                         startPoint: .top, endPoint: .bottom)
                 )
                 .opacity(shown ? 1 : 0)

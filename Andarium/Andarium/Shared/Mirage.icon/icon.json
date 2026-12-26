@@ -1,0 +1,131 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.05098,0.10588,0.16471,1.00000",
+          "srgb:0.02353,0.04706,0.07843,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.03529,0.07451,0.11765,1.00000",
+          "srgb:0.01176,0.02353,0.04314,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "sun",
+      "layers": [
+        {
+          "name": "sun",
+          "image-name-specializations": [
+            {
+              "value": "sun.svg"
+            }
+          ],
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,0.88627,0.63922,1.00000",
+                  "srgb:1.00000,0.47843,0.34902,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,0.88627,0.63922,1.00000",
+                  "srgb:1.00000,0.47843,0.34902,1.00000"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "mirage",
+      "layers": [
+        {
+          "name": "mirage",
+          "image-name-specializations": [
+            {
+              "value": "mirage.svg"
+            }
+          ],
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,0.47059,0.38431,1.00000",
+                  "srgb:0.48627,0.36078,0.94118,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,0.47059,0.38431,1.00000",
+                  "srgb:0.48627,0.36078,0.94118,1.00000"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "glow",
+      "layers": [
+        {
+          "name": "glow",
+          "image-name-specializations": [
+            {
+              "value": "glow.svg"
+            }
+          ],
+          "glass": false
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}
