@@ -34,8 +34,10 @@ env:
   AOT_SHA256: 3068d6843a42ffdd7382a392e45bbe4c590b73b1806be6fddbbb6763b1e0d470
 
 jobs:
-  # Beside the build, which does not wait for it.
+  # After the build: one of these machines is given at a time, and the IPA comes first.
   test:
+    needs: build
+    if: ${{ !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 45
     env:
