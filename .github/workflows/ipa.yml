@@ -34,6 +34,19 @@ env:
   AOT_SHA256: 3068d6843a42ffdd7382a392e45bbe4c590b73b1806be6fddbbb6763b1e0d470
 
 jobs:
+  # Beside the build, which does not wait for it.
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the direct start
+        run: |
+          cd Andarium/AndariumCore
+          swift test --filter DirectStartTests
+
   build:
     runs-on: xcode-27
     timeout-minutes: 180
@@ -56,11 +69,6 @@ jobs:
           python3 -m venv .build/gpu-tools-venv
           .build/gpu-tools-venv/bin/pip install --quiet meson mako packaging pyyaml
           echo "$PWD/.build/gpu-tools-venv/bin" >> "$GITHUB_PATH"
-
-      - name: Test the direct start
-        run: |
-          cd Andarium/AndariumCore
-          swift test --filter DirectStartTests
 
       # The libraries take long to build and change only with their recipes.
       - name: Restore the network libraries
